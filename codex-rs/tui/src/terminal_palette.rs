@@ -10,12 +10,51 @@ pub enum StdoutColorLevel {
 }
 
 pub fn stdout_color_level() -> StdoutColorLevel {
+    // Promote known truecolor-capable terminals that often do not advertise via
+    // `COLORTERM`. Keeps detection in one place so every consumer (best_color,
+    // diff renderer, etc.) benefits uniformly. Mirrors the policy in
+    // `diff_color_level_for_terminal`. `FORCE_COLOR`, when explicitly set,
+    // defers to `supports_color`.
+    if std::env::var_os("FORCE_COLOR").is_none() {
+        let is_windows_terminal = std::env::var_os("WT_SESSION").is_some();
+        let is_known_truecolor_program = std::env::var_os("TERM_PROGRAM").is_some_and(|v| {
+            v.eq_ignore_ascii_case("vscode")
+                || v.eq_ignore_ascii_case("WezTerm")
+                || v.eq_ignore_ascii_case("Hyper")
+                || v.eq_ignore_ascii_case("Tabby")
+        });
+        if is_windows_terminal || is_known_truecolor_program {
+            return StdoutColorLevel::TrueColor;
+        }
+    }
+
     match supports_color::on_cached(supports_color::Stream::Stdout) {
         Some(level) if level.has_16m => StdoutColorLevel::TrueColor,
         Some(level) if level.has_256 => StdoutColorLevel::Ansi256,
         Some(_) => StdoutColorLevel::Ansi16,
         None => StdoutColorLevel::Unknown,
     }
+}
+
+/// Returns a best-effort terminal background color when `default_bg()` cannot
+/// query the actual one (e.g. on Windows where the OSC 11 query path is
+/// disabled). Uses `COLORFGBG` to choose between a dark or light assumption,
+/// defaulting to dark.
+///
+/// Callers should pass the result through `is_light()`-aware blending helpers;
+/// the returned tuple is only an axis indicator (black for "assume dark",
+/// white for "assume light"), not a literal panel color.
+pub fn fallback_default_bg() -> (u8, u8, u8) {
+    if let Ok(colorfgbg) = std::env::var("COLORFGBG")
+        && let Some(bg_token) = colorfgbg.split(';').nth(1)
+        && let Ok(bg_index) = bg_token.trim().parse::<u8>()
+    {
+        // ANSI bg indices 7 (white) and 15 (bright white) signal a light theme.
+        if bg_index == 7 || bg_index == 15 {
+            return (255, 255, 255);
+        }
+    }
+    (0, 0, 0)
 }
 
 #[allow(clippy::disallowed_methods)]

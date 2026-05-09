@@ -2,6 +2,7 @@ use crate::color::blend;
 use crate::color::is_light;
 use crate::terminal_palette::best_color;
 use crate::terminal_palette::default_bg;
+use crate::terminal_palette::fallback_default_bg;
 use ratatui::style::Color;
 use ratatui::style::Style;
 use ratatui::style::Stylize;
@@ -23,17 +24,13 @@ pub(crate) fn accent_style() -> Style {
 
 /// Returns the style for a user-authored message using the provided terminal background.
 pub fn user_message_style_for(terminal_bg: Option<(u8, u8, u8)>) -> Style {
-    match terminal_bg {
-        Some(bg) => Style::default().bg(user_message_bg(bg)),
-        None => Style::default(),
-    }
+    let bg = terminal_bg.unwrap_or_else(fallback_default_bg);
+    Style::default().bg(user_message_bg(bg))
 }
 
 pub fn proposed_plan_style_for(terminal_bg: Option<(u8, u8, u8)>) -> Style {
-    match terminal_bg {
-        Some(bg) => Style::default().bg(proposed_plan_bg(bg)),
-        None => Style::default(),
-    }
+    let bg = terminal_bg.unwrap_or_else(fallback_default_bg);
+    Style::default().bg(proposed_plan_bg(bg))
 }
 
 /// Returns the shared accent style for the provided terminal background.
